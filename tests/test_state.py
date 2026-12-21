@@ -17,7 +17,9 @@ _OTHER_PAIR = CategoryPair("Activity", "contact")
 def test_state_logout(monkeypatch: MonkeyPatch) -> None:
     state = State(
         user=User(name="Test", write_access=True),
-        parent_state=MagicMock(),
+        # a real root: reflex walks `parent_state` up to the tree's lock before every
+        # write, and a mock's auto-created `parent_state` chain never ends
+        parent_state=rx.State(_reflex_internal_init=True),  # type: ignore[call-arg]
     )
     monkeypatch.setattr(State, "_mark_dirty", MagicMock(spec=State._mark_dirty))
 
@@ -59,7 +61,7 @@ def test_consent_state_category_progress(
 ) -> None:
     monkeypatch.setattr(state_module, "CATEGORY_PAIRS", [_PAIR, _OTHER_PAIR])
     consent_state = ConsentState(
-        parent_state=MagicMock(),
+        parent_state=rx.State(_reflex_internal_init=True),  # type: ignore[call-arg]
         category_counts=category_counts,
     )
 
@@ -70,7 +72,7 @@ def test_consent_state_category_progress(
 def test_consent_state_logout_resets_category_counts(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(State, "_mark_dirty", MagicMock(spec=State._mark_dirty))
     monkeypatch.setattr(state_module, "CATEGORY_PAIRS", [_PAIR, _OTHER_PAIR])
-    root = State(parent_state=MagicMock())
+    root = State(parent_state=rx.State(_reflex_internal_init=True))  # type: ignore[call-arg]
     consent_state = cast("ConsentState", root.substates[ConsentState.get_name()])
     consent_state.category_counts = {_PAIR.key: 3, _OTHER_PAIR.key: 0}
 
@@ -85,7 +87,7 @@ def test_consent_state_categories_ready_after_timeout(
 ) -> None:
     monkeypatch.setattr(state_module, "CATEGORY_PAIRS", [_PAIR, _OTHER_PAIR])
     consent_state = ConsentState(
-        parent_state=MagicMock(),
+        parent_state=rx.State(_reflex_internal_init=True),  # type: ignore[call-arg]
         category_counts={_PAIR.key: 3},
         reveal_categories_anyway=True,
     )
