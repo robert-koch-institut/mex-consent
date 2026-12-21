@@ -11,18 +11,19 @@ assigning the same ones as long as it is not flushed, which makes re-runs idempo
 
 The first couple of artificial persons are anchored on their LDAP account name, so that
 logging into the consent service as one of them resolves to the very person that the
-artificial activities and resources reference. The same persons are rendered into
-`assets/raw-data/ldap/data.ldif.TEMPLATE`, which seeds the LDAP mock, so run this
-script whenever the seed or the item count below changes to keep both sides in sync.
+artificial activities and resources reference. The same persons are written as seed
+files to `assets/raw-data/slapd/`, which the `mex-testing/slapd` image loads when
+mounted at `/seed`, so run this script whenever the seed or the item count below
+changes to keep both sides in sync. The account names and passwords follow the rules
+of that image, e.g. `GleichB` / `gleich123` for Brauchen Gleich.
 """
 
+import json
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
-from hashlib import blake2b
 from pathlib import Path
 from typing import Any, Final
-from uuid import UUID
 
 from mex.artificial.helpers import create_artificial_extracted_items
 from mex.common.backend_api.connector import BackendApiConnector
@@ -32,16 +33,13 @@ from mex.common.models import AnyExtractedModel, ExtractedPerson
 from mex.common.types import Identifier, IdentityProvider
 from mex.consent.settings import ConsentSettings
 
-# keep the seed and count stable, otherwise the ldif template needs regenerating
+# keep the seed and count stable, otherwise the ldap seed files need regenerating
 SEED: Final = 0
 COUNT: Final = 100
 
-LDIF_PATH: Final = (
-    Path(__file__).parent.parent / "assets" / "raw-data" / "ldap" / "data.ldif.TEMPLATE"
-)
-LDAP_BASE_DN: Final = "dc=ldapmock,dc=local"
+SEED_DIR: Final = Path(__file__).parent.parent / "assets" / "raw-data" / "slapd"
 LDAP_DOMAIN: Final = "ldapmock.local"
-LDAP_DEPARTMENT: Final = "FG99"
+LDAP_DEPARTMENT: Final = "fg99"
 LDAP_USER_COUNT: Final = 3
 # the groups mirror the access levels of the mock: test users take turns, so that
 # every other one of them ends up with write instead of just read access
@@ -70,7 +68,6 @@ class LDAPTestUser:
     given_name: str
     surname: str
     employee_id: str
-    object_guid: UUID
 
     @property
     def display_name(self) -> str:
@@ -85,12 +82,7 @@ class LDAPTestUser:
     @property
     def password(self) -> str:
         """Return the cleartext password of this account."""
-        return f"{self.uid}_password"
-
-    @property
-    def dn(self) -> str:
-        """Return the distinguished name of this account."""
-        return f"uid={self.uid},{LDAP_BASE_DN}"
+        return f"{self.surname.lower()}123"
 
 
 def _ascii_words(values: Sequence[str]) -> list[str]:
@@ -126,28 +118,28 @@ def _split_name(person: ExtractedPerson) -> tuple[str, str]:
     return given_names[0], surnames[-1]
 
 
-def _object_guid(uid: str) -> UUID:
-    """Derive a stable object guid from an LDAP account name."""
-    return UUID(bytes=blake2b(uid.encode(), digest_size=16).digest(), version=4)
-
-
 def _to_ldap_test_users(persons: list[ExtractedPerson]) -> list[LDAPTestUser]:
-    """Derive one LDAP account per given artificial person."""
+    """Derive one LDAP account per given artificial person.
+
+    The account names mirror the slapd image: surname plus the given name's initial,
+    with the lowest free number appended if that is taken, e.g. `GleichB2`.
+    """
     users: list[LDAPTestUser] = []
     taken_uids: set[str] = set()
     for person in persons:
         given_name, surname = _split_name(person)
-        uid = f"{given_name}{surname[0]}"
-        while uid in taken_uids:
-            uid = f"{uid}X"
-        taken_uids.add(uid)
+        name = uid = f"{surname}{given_name[0]}"
+        number = 1
+        while uid.casefold() in taken_uids:
+            number += 1
+            uid = f"{name}{number}"
+        taken_uids.add(uid.casefold())
         users.append(
             LDAPTestUser(
                 uid=uid,
                 given_name=given_name,
                 surname=surname,
                 employee_id=person.identifierInPrimarySource,
-                object_guid=_object_guid(uid),
             )
         )
     return users
@@ -194,57 +186,52 @@ def _replace_references(
     return item.model_copy(update=update) if update else item
 
 
-def _render_ldif(users: list[LDAPTestUser]) -> str:
-    """Render the LDAP test users and their group memberships as an ldif document."""
-    blocks = [
-        "\n".join(
-            [
-                f"# {user.display_name}",
-                f"dn: {user.dn}",
-                "objectClass: top",
-                "objectClass: person",
-                "objectClass: inetOrgPerson",
-                "objectClass: customPerson",
-                "objectCategory: Person",
-                f"cn: {user.display_name}",
-                f"displayName: {user.display_name}",
-                f"sn: {user.surname}",
-                f"givenName: {user.given_name}",
-                f"employeeID: {user.employee_id}",
-                f"sAMAccountName: {user.uid}",
-                f"objectGUID: {user.object_guid}",
-                f"department: {LDAP_DEPARTMENT}",
-                f"mail: {user.mail}",
-                f"uid: {user.uid}",
-                f"userPassword: {user.password}",
-            ]
-        )
-        for user in users
+def _render_seed(users: list[LDAPTestUser]) -> dict[str, list[dict[str, Any]]]:
+    """Render the LDAP test users and their units as slapd seed files.
+
+    The items follow `SeedPerson` and `SeedOrganizationalUnit` from mex-common. Every
+    user is in `fg99`, and the users take turns joining the write and read access
+    groups, so that every other one of them ends up with write instead of read access.
+    """
+    persons = [
+        {
+            "identifier": user.employee_id,
+            "email": [user.mail],
+            "familyName": [user.surname],
+            "fullName": [user.display_name],
+            "givenName": [user.given_name],
+            "memberOf": [
+                LDAP_DEPARTMENT,
+                LDAP_WRITE_ACCESS_GROUP if index % 2 == 0 else LDAP_READ_ACCESS_GROUP,
+            ],
+        }
+        for index, user in enumerate(users)
     ]
-    for group, remainder, access in (
-        (LDAP_WRITE_ACCESS_GROUP, 0, "write"),
-        (LDAP_READ_ACCESS_GROUP, 1, "read"),
-    ):
-        members = [user for index, user in enumerate(users) if index % 2 == remainder]
-        member_uids = ", ".join(member.uid for member in members)
-        blocks.append(
-            "\n".join(
-                [
-                    f"# {group} group ({access} access: {member_uids})",
-                    f"dn: cn={group},{LDAP_BASE_DN}",
-                    "objectClass: top",
-                    "objectClass: groupOfNames",
-                    f"cn: {group}",
-                    *(f"member: {member.dn}" for member in members),
-                ]
-            )
+    units = [
+        {
+            "identifier": identifier,
+            "name": [{"language": "de", "value": name}],
+        }
+        for identifier, name in (
+            (LDAP_DEPARTMENT, "Fachgebiet 99"),
+            (LDAP_WRITE_ACCESS_GROUP, "Abteilung 21"),
+            (LDAP_READ_ACCESS_GROUP, "Fachgebiet 99"),
         )
-    return "\n\n".join(blocks) + "\n"
+    ]
+    return {"persons.json": persons, "organizational-units.json": units}
+
+
+def _write_seed(users: list[LDAPTestUser]) -> None:
+    """Write the slapd seed files for the given LDAP test users."""
+    SEED_DIR.mkdir(parents=True, exist_ok=True)
+    for name, items in _render_seed(users).items():
+        content = json.dumps(items, indent=4, ensure_ascii=False)
+        (SEED_DIR / name).write_text(f"{content}\n", encoding="utf-8")
 
 
 @entrypoint()
 def seed_test_users() -> None:
-    """Ingest artificial items and refresh the LDAP test user template."""
+    """Ingest artificial items and refresh the LDAP test user seed files."""
     settings = ConsentSettings.get()
     # only the backend may assign identifiers, it rejects items that bring their own
     settings.identity_provider = IdentityProvider.BACKEND
@@ -272,8 +259,8 @@ def seed_test_users() -> None:
         for item in items
     ]
 
-    LDIF_PATH.write_text(_render_ldif(users), encoding="utf-8")
-    logger.info("wrote %s ldap test users to %s", len(users), LDIF_PATH)
+    _write_seed(users)
+    logger.info("wrote %s ldap test users to %s", len(users), SEED_DIR)
 
     connector = BackendApiConnector.get()
     connector.ingest(seeded)
