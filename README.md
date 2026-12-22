@@ -71,17 +71,6 @@ components of the MEx project are open-sourced under the same license as well.
 - run just the unit tests with `make unit` or `.\mex.bat unit`
   - for integration tests you need a local `mex-backend`, `neo4j` and `mex-consent`
 
-### Seeding test data
-
-- start the backend with `docker compose up --detach mex-backend`
-- run `MEX_BACKEND_API_KEY=write_key uv run python scripts/seed_test_users.py`
-  - this ingests artificial items and regenerates the LDAP seed in `assets/raw-data/slapd/`
-  - serve that seed with `ghcr.io/robert-koch-institut/mex-testing/slapd` by mounting the
-    directory at `/seed`
-  - log in as one of the test users in `persons.json`: the account name is the surname plus
-    the given name's initial and the password the lowercase surname plus `123`, e.g.
-    `GleichB` / `gleich123`
-
 ### Updating dependencies
 
 - update boilerplate files with `uv run cruft update`
