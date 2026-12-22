@@ -64,6 +64,19 @@ services:
     depends_on:
       neo4j:
         condition: service_healthy
+  # not used yet: the testing backend still mocks ldap, this prepares for the
+  # openid connect login. serves the image's default seed, e.g. `MuellerM` / `mueller123`
+  slapd:
+    image: ghcr.io/robert-koch-institut/mex-testing/slapd:2.2.0@sha256:ce8387eb02de22800d732e1cac118f2a1460ee2166aea8977b9db92082d75c83
+    platform: linux/amd64
+    ports:
+      - 636:636
+    healthcheck:
+      test: [ "CMD", "ldapsearch", "-x", "-o", "tls_reqcert=never", "-H", "ldaps://localhost:636", "-b", "dc=ldapmock,dc=local", "-D", "cn=admin,dc=ldapmock,dc=local", "-w", "adminpass" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
   neo4j:
     image: neo4j:2026.11.0-community@sha256:cc4a557fe6ca37e102b27f2955cacc761d5eb7429d1c7d44da85f3cf28f80fea
     environment:

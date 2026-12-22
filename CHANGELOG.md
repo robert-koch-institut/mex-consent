@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- add `ghcr.io/robert-koch-institut/mex-testing/slapd` with its default seed to the
+  compose stack, as preparation for the OpenID Connect login
+
 ### Changes
 
 - new template https://github.com/robert-koch-institut/mex-template/releases/tag/2.4.0
@@ -19,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Deprecated
 
 ### Removed
+
+- remove `scripts/seed_test_users.py`, the LDIF templates in `assets/raw-data/ldap/` and
+  the `mex-artificial` dev dependency
 
 ### Fixed
 

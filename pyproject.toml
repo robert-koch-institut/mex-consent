@@ -26,7 +26,6 @@ dependencies = [
 dev = [
     "cruft>=2",
     "ipdb>=0.13",
-    "mex-artificial>=3",
     "mex-release>=1",
     "mypy>=1",
     "pre-commit-uv>=4",
