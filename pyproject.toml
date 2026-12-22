@@ -11,6 +11,7 @@ dependencies = [
     "babel>=2,<3",
     "fastapi[standard]>=0.168",
     "mex-common>=4,<5",
+    "mex-model>=5.2,<5.3",
     "polib>=1,<2",
     "pydantic>=2,<3",
     "pyyaml>=6,<7",

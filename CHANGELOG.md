@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - new template https://github.com/robert-koch-institut/mex-template/releases/tag/2.4.0
 - new template https://github.com/robert-koch-institut/mex-template/releases/tag/2.2.0
-- upgrade mex-common to 3.8.0 (model list fields are now typed as read-only `Sequence`)
+- upgrade mex-common to 4.0 (model list fields are now typed as read-only `Sequence`)
 - upgrade reflex to 0.12 (background events now get the real state, not a `StateProxy`)
 
 ### Deprecated
