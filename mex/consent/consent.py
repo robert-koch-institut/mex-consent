@@ -174,7 +174,7 @@ def loading_progress() -> rx.Component:
                     width="100%",
                     # a zero-width indicator has nothing to animate, so the pulse is
                     # on the track, and it stops as soon as there is real progress
-                    animation=rx.cond(  # type: ignore[call-overload]
+                    animation=rx.cond(
                         ConsentState.categories_reported > 0,
                         "none",
                         PROGRESS_PULSE_ANIMATION,

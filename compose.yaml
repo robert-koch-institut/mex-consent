@@ -42,7 +42,7 @@ services:
       mex-backend:
         condition: service_healthy
   mex-backend:
-    image: ghcr.io/robert-koch-institut/mex-backend:4.12.0@sha256:ddb20043feee97c78c8a7b445276a673d8b4305f40fc306836f725e372973cba
+    image: ghcr.io/robert-koch-institut/mex-backend:4.13.1@sha256:86c194d3e5befa10335cee1ffca28e3b2867c3cb37535381a1d2061bebc1a872
     ports:
       - 8080:8080
     environment:
@@ -65,7 +65,7 @@ services:
       neo4j:
         condition: service_healthy
   neo4j:
-    image: neo4j:2026.11.0-community@sha256:c105b85158dc45022ad53f976d59feb00502d128292f1b75fe61aaa13b4847a2
+    image: neo4j:2026.11.0-community@sha256:cc4a557fe6ca37e102b27f2955cacc761d5eb7429d1c7d44da85f3cf28f80fea
     environment:
       - NEO4J_AUTH=neo4j/password
     ports:

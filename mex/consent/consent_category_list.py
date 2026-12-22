@@ -221,7 +221,7 @@ class ConsentCategoryList(rx.ComponentState, PaginationStateMixin):
                 self.set_total(cached_total)
                 self.items = cached_results
             yield ConsentState.report_category_count(category_key, cached_total)
-            yield self.__class__.resolve_previews
+            yield type(self).resolve_previews
             return
 
         result_skip = requested_skip
@@ -277,14 +277,7 @@ class ConsentCategoryList(rx.ComponentState, PaginationStateMixin):
         # race that kept it inline was that both events would be started from the same
         # handler and run at the same time, leaving the resolver to loop over items
         # that were not fetched yet. Yielded from here, it cannot run too early.
-        #
-        # `self.__class__`, not `type(self)`: inside a background event `self` is a
-        # `StateProxy`, and only the former forwards to the state class underneath.
-        # `type(self)` raises `AttributeError: type object 'StateProxy' has no
-        # attribute ...`, which reflex swallows into the backend exception handler
-        # after the items have already been sent, so the list still paints - it just
-        # never resolves its identifiers.
-        yield self.__class__.resolve_previews
+        yield type(self).resolve_previews
 
     @rx.event(background=True)
     async def resolve_previews(self) -> None:
@@ -386,7 +379,7 @@ class ConsentCategoryList(rx.ComponentState, PaginationStateMixin):
         # collapsing it with `display` keeps it out of the surrounding stack's layout.
         # waiting for `categories_ready` holds every list back until all of them have
         # reported, so they appear together instead of popping in one at a time
-        style["display"] = rx.cond(  # type: ignore[call-overload]
+        style["display"] = rx.cond(
             ConsentState.show_categories & (cls.total > 0), "block", "none"
         )
 
